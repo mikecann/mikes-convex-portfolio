@@ -244,6 +244,12 @@ describe("reading Claude's project list", () => {
     expect(JSON.parse(firstJsonArray(text)!)).toEqual([{ name: "EffectSim", description: "x" }]);
   });
 
+  it("skips an empty or nested list before the real one, but takes [] as an answer", () => {
+    const text = 'Not [] or [[1]], found: [{"name":"A","description":"x"}]';
+    expect(JSON.parse(firstJsonArray(text)!)).toEqual([{ name: "A", description: "x" }]);
+    expect(firstJsonArray("None: []")).toBe("[]");
+  });
+
   it("returns null with no array", () => {
     expect(firstJsonArray("nothing here")).toBeNull();
   });

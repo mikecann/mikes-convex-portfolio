@@ -211,10 +211,10 @@ export const updateProjectLinks = mutation({
     // Only update fields that are provided (allow clearing with empty string)
     const updates: { sourceUrl?: string; demoUrl?: string } = {};
     if (sourceUrl !== undefined) {
-      updates.sourceUrl = sourceUrl || undefined; // Convert empty string to undefined
+      updates.sourceUrl = sourceUrl.trim() || undefined; // Convert empty string to undefined
     }
     if (demoUrl !== undefined) {
-      updates.demoUrl = demoUrl || undefined; // Convert empty string to undefined
+      updates.demoUrl = demoUrl.trim() || undefined; // Convert empty string to undefined
     }
 
     await ctx.db.patch(id, updates);

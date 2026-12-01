@@ -113,19 +113,23 @@ export async function extractProjectsWithLLM(
  * first "[" nor the last "]" can be trusted.
  */
 export function firstJsonArray(text: string): string | null {
+  // An empty list is an answer too ("no projects"), but a later non-empty one wins
+  let empty: string | null = null;
   for (let start = text.indexOf("["); start !== -1; start = text.indexOf("[", start + 1)) {
     const end = matchingBracket(text, start);
     if (end === -1) continue;
     const candidate = text.slice(start, end + 1);
     try {
       const parsed: unknown = JSON.parse(candidate);
-      if (Array.isArray(parsed) && parsed.every((p) => typeof p === "object" && p !== null))
+      if (!Array.isArray(parsed)) continue;
+      if (parsed.length === 0) empty ??= candidate;
+      else if (parsed.every((p) => typeof p === "object" && p !== null && !Array.isArray(p)))
         return candidate;
     } catch {
       // Not JSON: try the next "["
     }
   }
-  return null;
+  return empty;
 }
 
 function matchingBracket(text: string, start: number): number {

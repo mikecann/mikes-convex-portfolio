@@ -771,6 +771,8 @@ function ProjectAdminCard({
   const [demoUrl, setDemoUrl] = useState(project.demoUrl || "");
   const [isSaving, setIsSaving] = useState(false);
   const [busy, setBusy] = useState<"hiding" | "deleting" | null>(null);
+  // The links as they were when Edit Links was opened, to tell what was changed
+  const [editedFrom, setEditedFrom] = useState({ sourceUrl: "", demoUrl: "" });
   const [error, setError] = useState<string | null>(null);
 
   // Generate link to the source video or article
@@ -809,13 +811,13 @@ function ProjectAdminCard({
       // Only the links that were changed: an emptied one goes as "", which the
       // server clears (undefined would be dropped and leave the old link), and
       // an untouched one isn't sent, so it can't overwrite a newer value
-      const changed = (draft: string, current?: string) =>
-        draft.trim() === (current ?? "") ? undefined : draft.trim();
+      const changed = (draft: string, before: string) =>
+        draft.trim() === before ? undefined : draft.trim();
       await updateProjectLinks({
         token,
         id: project._id as Id<"projects">,
-        sourceUrl: changed(sourceUrl, project.sourceUrl),
-        demoUrl: changed(demoUrl, project.demoUrl),
+        sourceUrl: changed(sourceUrl, editedFrom.sourceUrl),
+        demoUrl: changed(demoUrl, editedFrom.demoUrl),
       });
       setIsEditing(false);
     } catch (err) {
@@ -966,8 +968,10 @@ function ProjectAdminCard({
               // Start from the links as they are now, not as they were when
               // the card first showed
               if (!isEditing) {
-                setSourceUrl(project.sourceUrl || "");
-                setDemoUrl(project.demoUrl || "");
+                const now = { sourceUrl: project.sourceUrl || "", demoUrl: project.demoUrl || "" };
+                setEditedFrom(now);
+                setSourceUrl(now.sourceUrl);
+                setDemoUrl(now.demoUrl);
               }
               setIsEditing(!isEditing);
             }}
