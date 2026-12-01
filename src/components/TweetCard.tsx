@@ -11,6 +11,11 @@ function formatNumber(value?: number) {
   return value.toLocaleString();
 }
 
+// X's API escapes these three in post text; React escapes them again itself
+function decodeXEntities(text: string) {
+  return text.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+}
+
 function formatTweetText(text: string) {
   return text.split(/(https?:\/\/\S+|@\w+|#\w+)/g).map((part, index) => {
     if (part.startsWith("http")) {
@@ -91,7 +96,7 @@ export function TweetCard({ tweet }: TweetCardProps) {
             <span className="text-gray-500">{formattedDate}</span>
           </div>
           <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-6 text-gray-200">
-            {formatTweetText(tweet.text)}
+            {formatTweetText(decodeXEntities(tweet.text))}
           </p>
         </div>
       </div>

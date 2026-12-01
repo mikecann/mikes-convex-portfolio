@@ -125,41 +125,38 @@ function RefreshButtons({ token }: { token: string }) {
   const [emailResult, setEmailResult] = useState<string | null>(null);
   const [jevLoading, setJevLoading] = useState(false);
 
-  const handleYouTubeRefresh = async () => {
-    setYoutubeLoading(true);
+  // The triggers only schedule the work, so say it started (or why it didn't)
+  const startRefresh = async (
+    name: string,
+    setLoading: (loading: boolean) => void,
+    trigger: () => Promise<unknown>
+  ) => {
+    setLoading(true);
+    setEmailResult(null);
     try {
-      await triggerYouTubeRefresh({ token });
+      await trigger();
+      setEmailResult(`${name} refresh started`);
+    } catch (error) {
+      setEmailResult(
+        error instanceof Error ? error.message : `Couldn't start the ${name} refresh`
+      );
     } finally {
-      setYoutubeLoading(false);
+      setLoading(false);
+      setTimeout(() => setEmailResult(null), 5000);
     }
   };
 
-  const handleStackRefresh = async () => {
-    setStackLoading(true);
-    try {
-      await triggerStackRefresh({ token });
-    } finally {
-      setStackLoading(false);
-    }
-  };
+  const handleYouTubeRefresh = () =>
+    startRefresh("YouTube", setYoutubeLoading, () => triggerYouTubeRefresh({ token }));
 
-  const handleXRefresh = async () => {
-    setXLoading(true);
-    try {
-      await triggerXRefresh({ token });
-    } finally {
-      setXLoading(false);
-    }
-  };
+  const handleStackRefresh = () =>
+    startRefresh("Stack", setStackLoading, () => triggerStackRefresh({ token }));
 
-  const handleGitHubRefresh = async () => {
-    setGithubLoading(true);
-    try {
-      await triggerGitHubRefresh({ token });
-    } finally {
-      setGithubLoading(false);
-    }
-  };
+  const handleXRefresh = () =>
+    startRefresh("X", setXLoading, () => triggerXRefresh({ token }));
+
+  const handleGitHubRefresh = () =>
+    startRefresh("GitHub", setGithubLoading, () => triggerGitHubRefresh({ token }));
 
   const handleAskJev = async () => {
     setJevLoading(true);
@@ -419,7 +416,12 @@ function ContentManager({
     id: string,
     isMikes: "mine" | "notMine"
   ) => {
-    await setVideoIsMikes({ token, id: id as Id<"videos">, isMikes });
+    try {
+      await setVideoIsMikes({ token, id: id as Id<"videos">, isMikes });
+    } catch (error) {
+      // The optimistic change has already rolled back; say why
+      window.alert(error instanceof Error ? error.message : "Couldn't save that");
+    }
   };
 
   if (activeTab === "videos") {
@@ -768,6 +770,8 @@ function ProjectAdminCard({
   const [sourceUrl, setSourceUrl] = useState(project.sourceUrl || "");
   const [demoUrl, setDemoUrl] = useState(project.demoUrl || "");
   const [isSaving, setIsSaving] = useState(false);
+  const [busy, setBusy] = useState<"hiding" | "deleting" | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   // Generate link to the source video or article
   const sourceContentUrl =
@@ -779,32 +783,54 @@ function ProjectAdminCard({
   const updateProjectLinks = useMutation(api.admin.updateProjectLinks);
   const deleteProject = useMutation(api.admin.deleteProject);
 
+  const failed = (err: unknown) =>
+    setError(err instanceof Error ? err.message : "That didn't work");
+
   const handleToggleHidden = async () => {
-    await setProjectHidden({
-      token,
-      id: project._id as Id<"projects">,
-      isHidden: !project.isHidden,
-    });
+    setBusy("hiding");
+    setError(null);
+    try {
+      await setProjectHidden({
+        token,
+        id: project._id as Id<"projects">,
+        isHidden: !project.isHidden,
+      });
+    } catch (err) {
+      failed(err);
+    } finally {
+      setBusy(null);
+    }
   };
 
   const handleSaveLinks = async () => {
     setIsSaving(true);
+    setError(null);
     try {
+      // An emptied field is sent as "" so the server clears that link
+      // (undefined would be dropped and leave the old link in place)
       await updateProjectLinks({
         token,
         id: project._id as Id<"projects">,
-        sourceUrl: sourceUrl || undefined,
-        demoUrl: demoUrl || undefined,
+        sourceUrl,
+        demoUrl,
       });
       setIsEditing(false);
+    } catch (err) {
+      failed(err);
     } finally {
       setIsSaving(false);
     }
   };
 
   const handleDelete = async () => {
-    if (window.confirm(`Are you sure you want to delete "${project.name}"?`)) {
+    if (!window.confirm(`Are you sure you want to delete "${project.name}"?`)) return;
+    setBusy("deleting");
+    setError(null);
+    try {
       await deleteProject({ token, id: project._id as Id<"projects"> });
+    } catch (err) {
+      failed(err);
+      setBusy(null);
     }
   };
 
@@ -940,21 +966,24 @@ function ProjectAdminCard({
           </button>
           <button
             onClick={handleToggleHidden}
-            className={`flex-1 rounded px-2 py-1.5 text-xs font-medium text-white transition-colors ${
+            disabled={busy !== null}
+            className={`flex-1 rounded px-2 py-1.5 text-xs font-medium text-white transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
               project.isHidden
                 ? "bg-green-600 hover:bg-green-700"
                 : "bg-yellow-600 hover:bg-yellow-700"
             }`}
           >
-            {project.isHidden ? "Show" : "Hide"}
+            {busy === "hiding" ? "Saving..." : project.isHidden ? "Show" : "Hide"}
           </button>
           <button
             onClick={handleDelete}
-            className="rounded bg-red-600 px-2 py-1.5 text-xs font-medium text-white hover:bg-red-700"
+            disabled={busy !== null}
+            className="rounded bg-red-600 px-2 py-1.5 text-xs font-medium text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            Delete
+            {busy === "deleting" ? "Deleting..." : "Delete"}
           </button>
         </div>
+        {error && <p className="text-xs text-red-400">{error}</p>}
       </div>
     </div>
   );
