@@ -39,6 +39,13 @@ Content to analyze:
 `;
 
 /**
+ * Sonnet 5.5 thinks by default and refuses `{ type: "disabled" }`; "between_tools"
+ * is its no-thinking setting, which keeps the 1024-token reply budget for the
+ * answer. This SDK version's types predate it.
+ */
+const NO_THINKING = { type: "between_tools" } as unknown as Anthropic.ThinkingConfigParam;
+
+/**
  * Extract project information from text using Claude
  */
 export async function extractProjectsWithLLM(
@@ -66,8 +73,10 @@ export async function extractProjectsWithLLM(
     const client = new Anthropic({ apiKey });
 
     const response = await client.messages.create({
-      model: "claude-sonnet-4-5",
+      // claude-sonnet-4-5 was retired on 30 Nov 2026
+      model: "claude-sonnet-5-5",
       max_tokens: 1024,
+      thinking: NO_THINKING,
       messages: [
         {
           role: "user",
