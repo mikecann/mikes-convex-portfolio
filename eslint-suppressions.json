@@ -143,7 +143,7 @@
   },
   "src/pages/Admin.tsx": {
     "@typescript-eslint/no-floating-promises": {
-      "count": 3
+      "count": 2
     },
     "@typescript-eslint/no-misused-promises": {
       "count": 11
