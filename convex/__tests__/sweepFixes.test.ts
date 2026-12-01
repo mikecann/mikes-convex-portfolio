@@ -273,3 +273,34 @@ describe("sourceKey", () => {
     );
   });
 });
+
+describe("admin content", () => {
+  // An open admin tab outlives its session: verifySession isn't re-run as time
+  // passes, but getAllContent re-runs on the next data change. A throw there
+  // unmounted the whole page; null lets it go back to login.
+  it("returns null, not a throw, once the session has expired", async () => {
+    const t = convexTest(schema, modules);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("sessions", {
+        token: "old",
+        email: "mike.cann@gmail.com",
+        expiresAt: Date.now() - 1000,
+      });
+    });
+    await expect(t.query(api.admin.getAllContent, { token: "old" })).resolves.toBeNull();
+    await expect(t.query(api.admin.getAllContent, { token: "never-issued" })).resolves.toBeNull();
+  });
+
+  it("still returns content for a live session", async () => {
+    const t = convexTest(schema, modules);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("sessions", {
+        token: "live",
+        email: "mike.cann@gmail.com",
+        expiresAt: Date.now() + 60_000,
+      });
+    });
+    const content = await t.query(api.admin.getAllContent, { token: "live" });
+    expect(content?.videos).toEqual([]);
+  });
+});

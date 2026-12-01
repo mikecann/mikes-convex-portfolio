@@ -28,16 +28,19 @@ async function requireAuth(ctx: QueryCtx | MutationCtx, token: string) {
   return session;
 }
 
+async function isAdminSession(ctx: QueryCtx, token: string) {
+  const session = await ctx.db
+    .query("sessions")
+    .withIndex("by_token", (q) => q.eq("token", token))
+    .first();
+  return session !== null && session.expiresAt >= Date.now() && session.email === ADMIN_EMAIL;
+}
+
 // Internal query to verify a token (for use in actions)
 export const verifyToken = internalQuery({
   args: { token: v.string() },
   handler: async (ctx, { token }) => {
-    const session = await ctx.db
-      .query("sessions")
-      .withIndex("by_token", (q) => q.eq("token", token))
-      .first();
-
-    if (!session || session.expiresAt < Date.now() || session.email !== ADMIN_EMAIL) {
+    if (!(await isAdminSession(ctx, token))) {
       throw new Error("Unauthorized");
     }
 
@@ -49,7 +52,9 @@ export const verifyToken = internalQuery({
 export const getAllContent = query({
   args: { token: v.string() },
   handler: async (ctx, { token }) => {
-    await requireAuth(ctx, token);
+    // null rather than a throw, so an admin tab left open past its session
+    // goes back to login (Admin.tsx) instead of unmounting the whole page
+    if (!(await isAdminSession(ctx, token))) return null;
     return {
       // Sort videos by publishedAt descending (newest first)
       videos: await ctx.db

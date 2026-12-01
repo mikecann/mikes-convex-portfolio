@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useAction } from "convex/react";
 import { api } from "../../convex/_generated/api";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { Id } from "../../convex/_generated/dataModel";
 
@@ -43,11 +43,7 @@ export function Admin() {
   }
 
   // Session invalid or expired
-  if (session === null) {
-    localStorage.removeItem("authToken");
-    navigate("/login");
-    return null;
-  }
+  if (session === null) return <BackToLogin token={token} />;
 
   return (
     <div className="min-h-screen bg-[#0a0a0a] text-white">
@@ -75,6 +71,14 @@ export function Admin() {
       </main>
     </div>
   );
+}
+
+/** Back to login, forgetting this page's token (not one another tab has just signed in with). */
+function BackToLogin({ token }: { token: string }) {
+  useEffect(() => {
+    if (localStorage.getItem("authToken") === token) localStorage.removeItem("authToken");
+  }, [token]);
+  return <Navigate to="/login" replace />;
 }
 
 function AdminHeader({ token }: { token: string }) {
@@ -403,6 +407,9 @@ function ContentManager({
       });
     }
   });
+
+  // The session ran out while the page was open
+  if (content === null) return <BackToLogin token={token} />;
 
   if (!content) {
     return (
