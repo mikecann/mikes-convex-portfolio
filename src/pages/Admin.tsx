@@ -43,7 +43,7 @@ export function Admin() {
   }
 
   // Session invalid or expired
-  if (session === null) return <BackToLogin />;
+  if (session === null) return <BackToLogin token={token} />;
 
   return (
     <div className="min-h-screen bg-[#0a0a0a] text-white">
@@ -73,10 +73,11 @@ export function Admin() {
   );
 }
 
-function BackToLogin() {
+/** Back to login, forgetting this page's token (not one another tab has just signed in with). */
+function BackToLogin({ token }: { token: string }) {
   useEffect(() => {
-    localStorage.removeItem("authToken");
-  }, []);
+    if (localStorage.getItem("authToken") === token) localStorage.removeItem("authToken");
+  }, [token]);
   return <Navigate to="/login" replace />;
 }
 
@@ -408,7 +409,7 @@ function ContentManager({
   });
 
   // The session ran out while the page was open
-  if (content === null) return <BackToLogin />;
+  if (content === null) return <BackToLogin token={token} />;
 
   if (!content) {
     return (
