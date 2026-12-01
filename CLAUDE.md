@@ -66,15 +66,16 @@ This is a content aggregation app built with **React + Vite** (frontend) and **C
 
 ### Frontend Structure
 
-- `src/main.tsx` - Clerk + Convex provider setup
+- `src/main.tsx` - Convex provider setup
 - `src/pages/Home.tsx` - Public content display
-- `src/pages/Admin.tsx` - Admin panel (requires Clerk auth)
+- `src/pages/Login.tsx` - Admin sign-in
+- `src/pages/Admin.tsx` - Admin panel (needs a session token)
 - `src/components/` - UI components (ContentGrid, ContentCard, FilterBar, etc.)
 
 ### Authentication
 
-- **Clerk** for frontend auth
-- **Convex auth** configured in `convex/auth.config.ts`
+- No auth provider: `auth:login` (`convex/auth.ts`) checks the admin email and `ADMIN_PASSWORD`, then stores a 7-day session token in the `sessions` table. The browser keeps it in `localStorage` as `authToken`
+- Admin functions take that `token`: mutations call `requireAuth`, `getAllContent` returns null for a missing or expired session, actions run `internal.admin.verifyToken`
 - Admin access restricted to `mike.cann@gmail.com` in `convex/admin.ts`
 
 ### Database Schema
@@ -95,11 +96,10 @@ Three tables in `convex/schema.ts`:
 
 See `.env.local.example` for required variables:
 - `VITE_CONVEX_URL` - Convex deployment URL
-- `VITE_CLERK_PUBLISHABLE_KEY` - Clerk frontend key
 - `YOUTUBE_API_KEY` - YouTube Data API v3 key (set in Convex dashboard)
 - `YOUTUBE_CHANNEL_ID` - Target YouTube channel ID
 - `STACK_AUTHOR_SLUG` - Author slug for stack.convex.dev
-- `CLERK_JWT_ISSUER_DOMAIN` - Clerk JWT issuer (set in Convex dashboard)
+- `ADMIN_PASSWORD` - the admin login password (set in Convex dashboard)
 
 ## Testing
 
