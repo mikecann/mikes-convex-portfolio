@@ -45,7 +45,7 @@ function parseArticlesFromHtml(html: string): ParsedArticle[] {
     // Look for links to articles
     const seenSlugs = new Set<string>();
     const linkMatches = html.matchAll(
-      /<a[^>]*href="(\/[a-z][a-z0-9-]*)"[^>]*>[\s\S]*?([^<]+)[\s\S]*?<\/a>/gi
+      /<a[^>]*href="(\/[a-z0-9][a-z0-9-]*)"[^>]*>[\s\S]*?([^<]+)[\s\S]*?<\/a>/gi
     );
 
     for (const linkMatch of linkMatches) {
@@ -116,10 +116,17 @@ export const refresh = internalAction({
       // Store each article
       let processedCount = 0;
       for (const article of articles) {
+        // What we have stored stays when the page can't tell us better
+        const stored = await ctx.runQuery(internal.articles.getBySlug, {
+          slug: article.slug,
+        });
+        let pageLoaded = false;
+        let dateFound = false;
         // Fetch individual article page to get more details
         try {
           const articleResponse = await fetch(article.url);
           if (articleResponse.ok) {
+            pageLoaded = true;
             const articleHtml = await articleResponse.text();
 
             // Try to extract thumbnail
@@ -161,6 +168,7 @@ export const refresh = internalAction({
                 const parsedDate = new Date(dateStr);
                 if (!isNaN(parsedDate.getTime())) {
                   article.publishedAt = parsedDate.toISOString();
+                  dateFound = true;
                 }
               } catch {
                 // Keep the default if parsing fails
@@ -174,6 +182,7 @@ export const refresh = internalAction({
               );
               if (timeMatch) {
                 article.publishedAt = timeMatch[1];
+                dateFound = true;
               }
             }
 
@@ -243,6 +252,14 @@ export const refresh = internalAction({
         } catch (articleError) {
           console.warn(`Failed to fetch article ${article.slug}:`, articleError);
         }
+
+        // A page that didn't load would replace the title with the slug, blank the
+        // description and date it "now", so leave a stored article as it is
+        if (stored && !pageLoaded) {
+          processedCount++;
+          continue;
+        }
+        if (stored && !dateFound) article.publishedAt = stored.publishedAt;
 
         // Upsert the article
         await ctx.runMutation(internal.articles.upsert, {

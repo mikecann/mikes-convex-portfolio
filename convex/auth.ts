@@ -1,5 +1,5 @@
 import { mutation, query } from "./_generated/server";
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 
 // Simple auth using environment variables
 const ADMIN_EMAIL = "mike.cann@gmail.com";
@@ -14,16 +14,25 @@ export const login = mutation({
     const adminPassword = process.env.ADMIN_PASSWORD;
 
     if (!adminPassword) {
-      throw new Error("Admin password not configured");
+      throw new ConvexError("Admin password not configured");
     }
 
-    if (email !== ADMIN_EMAIL) {
-      throw new Error("Invalid credentials");
+    // ConvexError so the reason reaches the login page; production hides the
+    // message of a plain Error. Email case doesn't matter (iPads capitalise it).
+    if (email.trim().toLowerCase() !== ADMIN_EMAIL) {
+      throw new ConvexError("Invalid credentials");
     }
 
     if (password !== adminPassword) {
-      throw new Error("Invalid credentials");
+      throw new ConvexError("Invalid credentials");
     }
+
+    // Expired sessions are only ever left behind, so tidy them up here
+    const expired = await ctx.db
+      .query("sessions")
+      .filter((q) => q.lt(q.field("expiresAt"), Date.now()))
+      .take(100);
+    for (const session of expired) await ctx.db.delete("sessions", session._id);
 
     // Create a simple session token
     const sessionToken = crypto.randomUUID();
@@ -31,11 +40,11 @@ export const login = mutation({
 
     await ctx.db.insert("sessions", {
       token: sessionToken,
-      email,
+      email: ADMIN_EMAIL,
       expiresAt,
     });
 
-    return { token: sessionToken, email };
+    return { token: sessionToken, email: ADMIN_EMAIL };
   },
 });
 
@@ -47,7 +56,7 @@ export const verifySession = query({
   handler: async (ctx, { token }) => {
     const session = await ctx.db
       .query("sessions")
-      .filter((q) => q.eq(q.field("token"), token))
+      .withIndex("by_token", (q) => q.eq("token", token))
       .first();
 
     if (!session) {
@@ -71,11 +80,11 @@ export const logout = mutation({
   handler: async (ctx, { token }) => {
     const session = await ctx.db
       .query("sessions")
-      .filter((q) => q.eq(q.field("token"), token))
+      .withIndex("by_token", (q) => q.eq("token", token))
       .first();
 
     if (session) {
-      await ctx.db.delete(session._id);
+      await ctx.db.delete("sessions", session._id);
     }
   },
 });

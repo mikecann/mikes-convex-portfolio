@@ -84,13 +84,13 @@ export async function extractProjectsWithLLM(
     }
 
     // Parse the JSON response
-    const jsonMatch = textContent.text.match(/\[[\s\S]*\]/);
-    if (!jsonMatch) {
+    const json = firstJsonArray(textContent.text);
+    if (!json) {
       console.log("Could not find JSON array in response:", textContent.text);
       return [];
     }
 
-    const projects: ExtractedProject[] = JSON.parse(jsonMatch[0]);
+    const projects: ExtractedProject[] = JSON.parse(json);
 
     // Validate and clean the results
     return projects
@@ -105,4 +105,25 @@ export async function extractProjectsWithLLM(
     console.error("Error extracting projects with LLM:", error);
     return [];
   }
+}
+
+/**
+ * The first complete JSON array in some text, so a note after it that has a
+ * "]" in it (which a greedy /\[.*\]/ would swallow) doesn't break the parse
+ */
+export function firstJsonArray(text: string): string | null {
+  const start = text.indexOf("[");
+  if (start === -1) return null;
+  let depth = 0;
+  let inString = false;
+  for (let i = start; i < text.length; i++) {
+    const c = text[i];
+    if (inString) {
+      if (c === "\\") i++;
+      else if (c === '"') inString = false;
+    } else if (c === '"') inString = true;
+    else if (c === "[") depth++;
+    else if (c === "]" && --depth === 0) return text.slice(start, i + 1);
+  }
+  return null;
 }

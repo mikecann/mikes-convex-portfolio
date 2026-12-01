@@ -242,19 +242,18 @@ export const sendTestEmail = action({
     ctx,
     { token }
   ): Promise<{ success: boolean; message: string }> => {
+    // Check the session before reading anything
+    try {
+      await ctx.runQuery(internal.admin.verifyToken, { token });
+    } catch {
+      throw new Error("Unauthorized");
+    }
+
     // Get all videos to pick a random one
     const allVideos = await ctx.runQuery(internal.videos.listAll, {});
 
     if (allVideos.length === 0) {
       return { success: false, message: "No videos found to test with" };
-    }
-
-    // Verify the token is valid by checking one of the videos
-    // This will throw if the session is invalid
-    try {
-      await ctx.runQuery(internal.admin.verifyToken, { token });
-    } catch {
-      throw new Error("Unauthorized");
     }
 
     const randomVideo = allVideos[Math.floor(Math.random() * allVideos.length)];

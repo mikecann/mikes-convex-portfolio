@@ -112,15 +112,27 @@ export const applyJevVerdict = internalMutation({
   },
 });
 
+// Judging runs every video in one action, so one hung request would otherwise
+// use up its time and leave the rest (and the moderation email) undone
+async function fetchWithTimeout(url: string, init: RequestInit, ms: number) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function askGateway(body: object) {
-  const res = await fetch(DECISIONS_URL, {
+  const res = await fetchWithTimeout(DECISIONS_URL, {
     method: "POST",
     headers: {
       Authorization: `Bearer ${await getServiceToken("ai-gateway")}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify(body),
-  });
+  }, 60_000);
   const json = await res.json();
   if (!res.ok) {
     throw new Error(`Decision request failed (${res.status}): ${JSON.stringify(json)}`);
@@ -129,7 +141,7 @@ async function askGateway(body: object) {
 }
 
 async function checkThumbnailForCap(thumbnailUrl: string): Promise<number> {
-  const res = await fetch(thumbnailUrl);
+  const res = await fetchWithTimeout(thumbnailUrl, {}, 30_000);
   if (!res.ok) throw new Error(`Thumbnail fetch failed (${res.status})`);
   const type = res.headers.get("content-type") ?? "image/jpeg";
   const bytes = new Uint8Array(await res.arrayBuffer());
