@@ -22,6 +22,15 @@ export const upsert = internalMutation({
     publishedAt: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
+    // Extraction runs in an action, so the video can stop being Mike's while it
+    // waits on the LLM. Only Mike's videos get projects.
+    if (args.sourceType === "video") {
+      const video = await ctx.db
+        .query("videos")
+        .withIndex("by_youtubeId", (q) => q.eq("youtubeId", args.sourceId))
+        .first();
+      if (video && video.isMikes !== "mine") return null;
+    }
     return await upsertProject(ctx, args);
   },
 });

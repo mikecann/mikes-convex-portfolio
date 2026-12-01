@@ -8,11 +8,8 @@
     }
   },
   "convex/auth.ts": {
-    "@convex-dev/explicit-table-ids": {
-      "count": 1
-    },
     "@convex-dev/no-filter-in-query": {
-      "count": 2
+      "count": 1
     },
     "@convex-dev/no-process-env": {
       "count": 1
@@ -152,7 +149,7 @@
       "count": 11
     },
     "mikecann-lint/click-shows-progress": {
-      "count": 3
+      "count": 1
     },
     "react-hooks/set-state-in-effect": {
       "count": 1

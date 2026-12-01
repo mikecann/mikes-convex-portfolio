@@ -1,5 +1,6 @@
 import { QueryCtx, MutationCtx } from "../_generated/server";
 import { normalizeName, isSimilarName } from "../lib/normalization";
+import { parseGitHubUrl } from "../lib/githubReadme";
 
 export interface ProjectData {
   name: string;
@@ -44,13 +45,32 @@ export async function getProjectByNormalizedName(
     .first();
 }
 
+/** Which repo or site a project lives at, ignoring /tree/main, .git, case and so on */
+export function sourceKey(url: string | undefined): string | null {
+  if (!url?.trim()) return null;
+  const github = parseGitHubUrl(url);
+  const key = github
+    ? `github.com/${github.owner}/${github.repo}`
+    : url.trim().replace(/^https?:\/\/(www\.)?/i, "").replace(/[?#].*$/, "");
+  return key.toLowerCase().replace(/\/+$/, "").replace(/\.git$/, "");
+}
+
 /**
  * Find a similar project using fuzzy name matching.
  * Returns the first project that matches above the similarity threshold.
+ * Projects at two different repos are never the same project, however alike
+ * their names ("Convex Workflow" and "Convex Workpool").
  */
-export async function findSimilarProject(ctx: QueryCtx, name: string) {
+export async function findSimilarProject(
+  ctx: QueryCtx,
+  name: string,
+  sourceUrl?: string
+) {
+  const key = sourceKey(sourceUrl);
   const allProjects = await getAllProjects(ctx);
   for (const project of allProjects) {
+    const otherKey = sourceKey(project.sourceUrl);
+    if (key && otherKey && key !== otherKey) continue;
     if (isSimilarName(name, project.name)) {
       return project;
     }
@@ -112,7 +132,11 @@ export async function upsertProject(ctx: MutationCtx, projectData: ProjectData) 
   }
 
   // 3. Check for fuzzy name match (handles "EffectSim" vs "effect-sim", word reordering, etc.)
-  const similarProject = await findSimilarProject(ctx, projectData.name);
+  const similarProject = await findSimilarProject(
+    ctx,
+    projectData.name,
+    projectData.sourceUrl
+  );
   if (similarProject) {
     console.log(
       `Found similar project: "${projectData.name}" matches "${similarProject.name}"`

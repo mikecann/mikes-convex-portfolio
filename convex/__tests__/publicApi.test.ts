@@ -20,8 +20,24 @@ const ALLOWED_PUBLIC_WRITES = [
   "auth:logout",
 ];
 
+// Public queries are readable by anyone too, so admin reads must check the
+// session token (admin:getAllContent does). Adding to this list means
+// confirming the new query only returns what's meant to be public.
+const ALLOWED_PUBLIC_QUERIES = [
+  "admin:getAllContent",
+  "articles:list",
+  "auth:verifySession",
+  "codeContributions:list",
+  "projects:list",
+  "tweets:list",
+  "videos:list",
+  "videos:stats",
+  "videos:statsByType",
+];
+
 type RegisteredFunction = {
   isPublic?: boolean;
+  isQuery?: boolean;
   isMutation?: boolean;
   isAction?: boolean;
 };
@@ -31,13 +47,13 @@ const modules = import.meta.glob<Record<string, unknown>>(
   { eager: true }
 );
 
-function publicWrites() {
+function publicFunctions(kind: (fn: RegisteredFunction) => boolean | undefined) {
   const names: string[] = [];
   for (const [path, exports] of Object.entries(modules)) {
     const moduleName = path.replace(/^\.\.\//, "").replace(/\.ts$/, "");
     for (const [exportName, value] of Object.entries(exports)) {
       const fn = value as RegisteredFunction | null;
-      if (fn?.isPublic && (fn.isMutation || fn.isAction)) {
+      if (fn?.isPublic && kind(fn)) {
         names.push(`${moduleName}:${exportName}`);
       }
     }
@@ -47,6 +63,12 @@ function publicWrites() {
 
 describe("public API surface", () => {
   it("only exposes protected admin and auth functions as public writes", () => {
-    expect(publicWrites()).toEqual(ALLOWED_PUBLIC_WRITES);
+    expect(publicFunctions((fn) => fn.isMutation || fn.isAction)).toEqual(
+      ALLOWED_PUBLIC_WRITES
+    );
+  });
+
+  it("only exposes the listed queries", () => {
+    expect(publicFunctions((fn) => fn.isQuery)).toEqual(ALLOWED_PUBLIC_QUERIES);
   });
 });

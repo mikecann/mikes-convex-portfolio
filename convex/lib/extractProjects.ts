@@ -84,13 +84,13 @@ export async function extractProjectsWithLLM(
     }
 
     // Parse the JSON response
-    const jsonMatch = textContent.text.match(/\[[\s\S]*\]/);
-    if (!jsonMatch) {
+    const json = firstJsonArray(textContent.text);
+    if (!json) {
       console.log("Could not find JSON array in response:", textContent.text);
       return [];
     }
 
-    const projects: ExtractedProject[] = JSON.parse(jsonMatch[0]);
+    const projects: ExtractedProject[] = JSON.parse(json);
 
     // Validate and clean the results
     return projects
@@ -105,4 +105,44 @@ export async function extractProjectsWithLLM(
     console.error("Error extracting projects with LLM:", error);
     return [];
   }
+}
+
+/**
+ * The first JSON array of objects in some text. Claude sometimes writes a
+ * note after the array, or a "[1]" or "[00:00]" before it, so neither the
+ * first "[" nor the last "]" can be trusted.
+ */
+export function firstJsonArray(text: string): string | null {
+  // An empty list is an answer too ("no projects"), but a later non-empty one wins
+  let empty: string | null = null;
+  for (let start = text.indexOf("["); start !== -1; start = text.indexOf("[", start + 1)) {
+    const end = matchingBracket(text, start);
+    if (end === -1) continue;
+    const candidate = text.slice(start, end + 1);
+    try {
+      const parsed: unknown = JSON.parse(candidate);
+      if (!Array.isArray(parsed)) continue;
+      if (parsed.length === 0) empty ??= candidate;
+      else if (parsed.every((p) => typeof p === "object" && p !== null && !Array.isArray(p)))
+        return candidate;
+    } catch {
+      // Not JSON: try the next "["
+    }
+  }
+  return empty;
+}
+
+function matchingBracket(text: string, start: number): number {
+  let depth = 0;
+  let inString = false;
+  for (let i = start; i < text.length; i++) {
+    const c = text[i];
+    if (inString) {
+      if (c === "\\") i++;
+      else if (c === '"') inString = false;
+    } else if (c === '"') inString = true;
+    else if (c === "[") depth++;
+    else if (c === "]" && --depth === 0) return i;
+  }
+  return -1;
 }

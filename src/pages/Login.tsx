@@ -1,3 +1,4 @@
+import { ConvexError } from "convex/values";
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
@@ -23,7 +24,11 @@ export function Login() {
       // Navigate to admin
       navigate("/admin");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Login failed");
+      setError(
+        err instanceof ConvexError && typeof err.data === "string"
+          ? err.data
+          : "Login failed"
+      );
     } finally {
       setLoading(false);
     }

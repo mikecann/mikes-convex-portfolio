@@ -45,7 +45,7 @@ function parseArticlesFromHtml(html: string): ParsedArticle[] {
     // Look for links to articles
     const seenSlugs = new Set<string>();
     const linkMatches = html.matchAll(
-      /<a[^>]*href="(\/[a-z][a-z0-9-]*)"[^>]*>[\s\S]*?([^<]+)[\s\S]*?<\/a>/gi
+      /<a[^>]*href="(\/[a-z0-9][a-z0-9-]*)"[^>]*>[\s\S]*?([^<]+)[\s\S]*?<\/a>/gi
     );
 
     for (const linkMatch of linkMatches) {
@@ -116,11 +116,18 @@ export const refresh = internalAction({
       // Store each article
       let processedCount = 0;
       for (const article of articles) {
+        // What we have stored stays when the page can't tell us better
+        const stored = await ctx.runQuery(internal.articles.getBySlug, {
+          slug: article.slug,
+        });
+        let pageLoaded = false;
+        let dateFound = false;
         // Fetch individual article page to get more details
         try {
           const articleResponse = await fetch(article.url);
           if (articleResponse.ok) {
             const articleHtml = await articleResponse.text();
+            pageLoaded = true;
 
             // Try to extract thumbnail
             const ogImageMatch = articleHtml.match(
@@ -161,6 +168,7 @@ export const refresh = internalAction({
                 const parsedDate = new Date(dateStr);
                 if (!isNaN(parsedDate.getTime())) {
                   article.publishedAt = parsedDate.toISOString();
+                  dateFound = true;
                 }
               } catch {
                 // Keep the default if parsing fails
@@ -174,8 +182,12 @@ export const refresh = internalAction({
               );
               if (timeMatch) {
                 article.publishedAt = timeMatch[1];
+                dateFound = true;
               }
             }
+            // No date on the page: keep the stored one (for the article and the
+            // projects found in it) rather than "now"
+            if (stored && !dateFound) article.publishedAt = stored.publishedAt;
 
             // Extract text content from HTML for LLM analysis
             const textContent = articleHtml
@@ -242,6 +254,13 @@ export const refresh = internalAction({
           }
         } catch (articleError) {
           console.warn(`Failed to fetch article ${article.slug}:`, articleError);
+        }
+
+        // A page that didn't load would replace the title with the slug, blank the
+        // description and date it "now", so leave a stored article as it is
+        if (stored && !pageLoaded) {
+          processedCount++;
+          continue;
         }
 
         // Upsert the article

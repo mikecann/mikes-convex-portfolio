@@ -470,6 +470,10 @@ export const extractProjectsForVideo = internalAction({
       console.error(`Video not found: ${youtubeId}`);
       return { success: false, error: "Video not found" };
     }
+    // Marked "not mine" again before this ran: no projects, and no LLM call
+    if (video.isMikes !== "mine") {
+      return { success: false, error: "Video is no longer marked as mine" };
+    }
 
     const thumbnail = video.thumbnailUrl || "";
 

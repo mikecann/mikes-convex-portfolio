@@ -71,26 +71,29 @@ export async function replaceVideoAggregates(
   const wasVisible = shouldIncludeInAggregates(oldDoc);
   const isVisible = shouldIncludeInAggregates(newDoc);
 
+  // The tolerant calls, because a "mine" video can be missing from the
+  // aggregates (see below), and a plain replace would then throw and abort the
+  // whole refresh it's part of
   if (wasVisible && isVisible) {
     // Both visible - just replace
     await Promise.all([
-      viewsAggregate.replace(ctx, oldDoc, newDoc),
-      likesAggregate.replace(ctx, oldDoc, newDoc),
-      commentsAggregate.replace(ctx, oldDoc, newDoc),
+      viewsAggregate.replaceOrInsert(ctx, oldDoc, newDoc),
+      likesAggregate.replaceOrInsert(ctx, oldDoc, newDoc),
+      commentsAggregate.replaceOrInsert(ctx, oldDoc, newDoc),
     ]);
   } else if (wasVisible && !isVisible) {
     // Was "mine", now not "mine" - delete from aggregates
     await Promise.all([
-      viewsAggregate.delete(ctx, oldDoc),
-      likesAggregate.delete(ctx, oldDoc),
-      commentsAggregate.delete(ctx, oldDoc),
+      viewsAggregate.deleteIfExists(ctx, oldDoc),
+      likesAggregate.deleteIfExists(ctx, oldDoc),
+      commentsAggregate.deleteIfExists(ctx, oldDoc),
     ]);
   } else if (!wasVisible && isVisible) {
     // Was not "mine", now "mine" - insert into aggregates
     await Promise.all([
-      viewsAggregate.insert(ctx, newDoc),
-      likesAggregate.insert(ctx, newDoc),
-      commentsAggregate.insert(ctx, newDoc),
+      viewsAggregate.insertIfDoesNotExist(ctx, newDoc),
+      likesAggregate.insertIfDoesNotExist(ctx, newDoc),
+      commentsAggregate.insertIfDoesNotExist(ctx, newDoc),
     ]);
   }
   // If both not "mine", do nothing
@@ -130,9 +133,9 @@ export async function deleteVideoAggregates(
   if (!shouldIncludeInAggregates(doc)) return;
 
   await Promise.all([
-    viewsAggregate.delete(ctx, doc),
-    likesAggregate.delete(ctx, doc),
-    commentsAggregate.delete(ctx, doc),
+    viewsAggregate.deleteIfExists(ctx, doc),
+    likesAggregate.deleteIfExists(ctx, doc),
+    commentsAggregate.deleteIfExists(ctx, doc),
   ]);
 }
 
