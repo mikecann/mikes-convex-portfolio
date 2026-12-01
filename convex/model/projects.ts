@@ -47,13 +47,12 @@ export async function getProjectByNormalizedName(
 
 /** Which repo or site a project lives at, ignoring /tree/main, .git, case and so on */
 export function sourceKey(url: string | undefined): string | null {
-  if (!url) return null;
+  if (!url?.trim()) return null;
   const github = parseGitHubUrl(url);
-  if (github) return `github.com/${github.owner}/${github.repo}`.toLowerCase();
-  return url
-    .toLowerCase()
-    .replace(/^https?:\/\/(www\.)?/, "")
-    .replace(/[/#?]+$/, "");
+  const key = github
+    ? `github.com/${github.owner}/${github.repo}`
+    : url.trim().replace(/^https?:\/\/(www\.)?/i, "").replace(/[?#].*$/, "");
+  return key.toLowerCase().replace(/\/+$/, "").replace(/\.git$/, "");
 }
 
 /**

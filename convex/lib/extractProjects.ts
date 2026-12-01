@@ -108,12 +108,27 @@ export async function extractProjectsWithLLM(
 }
 
 /**
- * The first complete JSON array in some text, so a note after it that has a
- * "]" in it (which a greedy /\[.*\]/ would swallow) doesn't break the parse
+ * The first JSON array of objects in some text. Claude sometimes writes a
+ * note after the array, or a "[1]" or "[00:00]" before it, so neither the
+ * first "[" nor the last "]" can be trusted.
  */
 export function firstJsonArray(text: string): string | null {
-  const start = text.indexOf("[");
-  if (start === -1) return null;
+  for (let start = text.indexOf("["); start !== -1; start = text.indexOf("[", start + 1)) {
+    const end = matchingBracket(text, start);
+    if (end === -1) continue;
+    const candidate = text.slice(start, end + 1);
+    try {
+      const parsed: unknown = JSON.parse(candidate);
+      if (Array.isArray(parsed) && parsed.every((p) => typeof p === "object" && p !== null))
+        return candidate;
+    } catch {
+      // Not JSON: try the next "["
+    }
+  }
+  return null;
+}
+
+function matchingBracket(text: string, start: number): number {
   let depth = 0;
   let inString = false;
   for (let i = start; i < text.length; i++) {
@@ -123,7 +138,7 @@ export function firstJsonArray(text: string): string | null {
       else if (c === '"') inString = false;
     } else if (c === '"') inString = true;
     else if (c === "[") depth++;
-    else if (c === "]" && --depth === 0) return text.slice(start, i + 1);
+    else if (c === "]" && --depth === 0) return i;
   }
-  return null;
+  return -1;
 }

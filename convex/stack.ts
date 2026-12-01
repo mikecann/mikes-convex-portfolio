@@ -126,8 +126,8 @@ export const refresh = internalAction({
         try {
           const articleResponse = await fetch(article.url);
           if (articleResponse.ok) {
-            pageLoaded = true;
             const articleHtml = await articleResponse.text();
+            pageLoaded = true;
 
             // Try to extract thumbnail
             const ogImageMatch = articleHtml.match(
@@ -185,6 +185,9 @@ export const refresh = internalAction({
                 dateFound = true;
               }
             }
+            // No date on the page: keep the stored one (for the article and the
+            // projects found in it) rather than "now"
+            if (stored && !dateFound) article.publishedAt = stored.publishedAt;
 
             // Extract text content from HTML for LLM analysis
             const textContent = articleHtml
@@ -259,7 +262,6 @@ export const refresh = internalAction({
           processedCount++;
           continue;
         }
-        if (stored && !dateFound) article.publishedAt = stored.publishedAt;
 
         // Upsert the article
         await ctx.runMutation(internal.articles.upsert, {

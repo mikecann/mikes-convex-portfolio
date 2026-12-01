@@ -114,26 +114,31 @@ export const applyJevVerdict = internalMutation({
 
 // Judging runs every video in one action, so one hung request would otherwise
 // use up its time and leave the rest (and the moderation email) undone
-async function fetchWithTimeout(url: string, init: RequestInit, ms: number) {
+// The signal covers reading the body too, not just the headers
+async function withTimeout<T>(ms: number, run: (signal: AbortSignal) => Promise<T>) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), ms);
   try {
-    return await fetch(url, { ...init, signal: controller.signal });
+    return await run(controller.signal);
   } finally {
     clearTimeout(timer);
   }
 }
 
 async function askGateway(body: object) {
-  const res = await fetchWithTimeout(DECISIONS_URL, {
-    method: "POST",
-    headers: {
-      Authorization: `Bearer ${await getServiceToken("ai-gateway")}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify(body),
-  }, 60_000);
-  const json = await res.json();
+  const token = await getServiceToken("ai-gateway");
+  const { res, json } = await withTimeout(60_000, async (signal) => {
+    const res = await fetch(DECISIONS_URL, {
+      signal,
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+    });
+    return { res, json: await res.json() };
+  });
   if (!res.ok) {
     throw new Error(`Decision request failed (${res.status}): ${JSON.stringify(json)}`);
   }
@@ -141,10 +146,14 @@ async function askGateway(body: object) {
 }
 
 async function checkThumbnailForCap(thumbnailUrl: string): Promise<number> {
-  const res = await fetchWithTimeout(thumbnailUrl, {}, 30_000);
-  if (!res.ok) throw new Error(`Thumbnail fetch failed (${res.status})`);
-  const type = res.headers.get("content-type") ?? "image/jpeg";
-  const bytes = new Uint8Array(await res.arrayBuffer());
+  const { type, bytes } = await withTimeout(30_000, async (signal) => {
+    const res = await fetch(thumbnailUrl, { signal });
+    if (!res.ok) throw new Error(`Thumbnail fetch failed (${res.status})`);
+    return {
+      type: res.headers.get("content-type") ?? "image/jpeg",
+      bytes: new Uint8Array(await res.arrayBuffer()),
+    };
+  });
   let binary = "";
   for (let i = 0; i < bytes.length; i += 0x8000) {
     binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));

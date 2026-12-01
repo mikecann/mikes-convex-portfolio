@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { api, internal } from "../_generated/api";
 import schema from "../schema";
 import { firstJsonArray } from "../lib/extractProjects";
+import { sourceKey } from "../model/projects";
 
 const modules = import.meta.glob("../**/*.ts");
 
@@ -77,6 +78,31 @@ describe("stack refresh", () => {
       description: "The real description",
       publishedAt: "2025-06-02T00:00:00.000Z",
     });
+  });
+
+  it("dates the projects in an undated article by the stored date, not now", async () => {
+    const t = convexTest(schema, modules);
+    await t.mutation(internal.articles.add, {
+      slug: "static-hosting",
+      title: "Static Hosting",
+      description: "The real description",
+      publishedAt: "2025-06-02T00:00:00.000Z",
+      url: "https://stack.convex.dev/static-hosting",
+    });
+    stubFetch({
+      [AUTHOR]: { status: 200, body: `<a href="/static-hosting">Static hosting</a>` },
+      "https://stack.convex.dev/static-hosting": {
+        status: 200,
+        body: `<html><head><meta property="og:title" content="Static Hosting"></head>
+          <body><a href="https://github.com/mikecann/static-hosting-demo">code</a></body></html>`,
+      },
+    });
+
+    await t.action(internal.stack.refresh, {});
+
+    const projects = await t.query(api.projects.list);
+    expect(projects.length).toBeGreaterThan(0);
+    expect(projects.map((p) => p.publishedAt)).toEqual(projects.map(() => "2025-06-02T00:00:00.000Z"));
   });
 
   it("keeps an article's stored date when its page has no date on it", async () => {
@@ -213,7 +239,31 @@ describe("reading Claude's project list", () => {
     expect(firstJsonArray('[{"name":"say \\"hi]\\""}] trailing ]')).toBe('[{"name":"say \\"hi]\\""}]');
   });
 
+  it("skips a bracketed note before the array", () => {
+    const text = 'From the video [00:00] and [1]:\n[{"name":"EffectSim","description":"x"}]';
+    expect(JSON.parse(firstJsonArray(text)!)).toEqual([{ name: "EffectSim", description: "x" }]);
+  });
+
   it("returns null with no array", () => {
     expect(firstJsonArray("nothing here")).toBeNull();
+  });
+});
+
+describe("sourceKey", () => {
+  it("treats variants of one repo as the same", () => {
+    const keys = [
+      "https://github.com/Mikecann/Effect-Sim",
+      "https://github.com/mikecann/effect-sim.git",
+      "http://www.github.com/mikecann/effect-sim/tree/main",
+      "https://github.com/mikecann/effect-sim/",
+    ].map(sourceKey);
+    expect(new Set(keys).size).toBe(1);
+    expect(sourceKey("https://gitlab.com/u/tool.git")).toBe(sourceKey("https://gitlab.com/u/tool/?ref=yt"));
+  });
+
+  it("tells different repos apart", () => {
+    expect(sourceKey("https://github.com/get-convex/workflow")).not.toBe(
+      sourceKey("https://github.com/get-convex/workpool")
+    );
   });
 });

@@ -806,13 +806,16 @@ function ProjectAdminCard({
     setIsSaving(true);
     setError(null);
     try {
-      // An emptied field is sent as "" so the server clears that link
-      // (undefined would be dropped and leave the old link in place)
+      // Only the links that were changed: an emptied one goes as "", which the
+      // server clears (undefined would be dropped and leave the old link), and
+      // an untouched one isn't sent, so it can't overwrite a newer value
+      const changed = (draft: string, current?: string) =>
+        draft.trim() === (current ?? "") ? undefined : draft.trim();
       await updateProjectLinks({
         token,
         id: project._id as Id<"projects">,
-        sourceUrl,
-        demoUrl,
+        sourceUrl: changed(sourceUrl, project.sourceUrl),
+        demoUrl: changed(demoUrl, project.demoUrl),
       });
       setIsEditing(false);
     } catch (err) {
@@ -959,7 +962,15 @@ function ProjectAdminCard({
 
         <div className="flex gap-2 pt-2">
           <button
-            onClick={() => setIsEditing(!isEditing)}
+            onClick={() => {
+              // Start from the links as they are now, not as they were when
+              // the card first showed
+              if (!isEditing) {
+                setSourceUrl(project.sourceUrl || "");
+                setDemoUrl(project.demoUrl || "");
+              }
+              setIsEditing(!isEditing);
+            }}
             className="flex-1 rounded bg-gray-700 px-2 py-1.5 text-xs font-medium text-white hover:bg-gray-600"
           >
             {isEditing ? "Cancel Edit" : "Edit Links"}
