@@ -10,27 +10,11 @@
   "convex/auth.ts": {
     "@convex-dev/no-filter-in-query": {
       "count": 1
-    },
-    "@convex-dev/no-process-env": {
-      "count": 1
     }
   },
   "convex/crons.ts": {
-    "@convex-dev/no-process-env": {
-      "count": 1
-    },
     "@convex-dev/no-top-of-hour-crons": {
       "count": 2
-    }
-  },
-  "convex/github.ts": {
-    "@convex-dev/no-process-env": {
-      "count": 2
-    }
-  },
-  "convex/lib/extractProjects.ts": {
-    "@convex-dev/no-process-env": {
-      "count": 1
     }
   },
   "convex/lib/githubReadme.ts": {
@@ -91,11 +75,6 @@
       "count": 3
     }
   },
-  "convex/notifications.ts": {
-    "@convex-dev/no-process-env": {
-      "count": 2
-    }
-  },
   "convex/ownership.ts": {
     "@convex-dev/explicit-table-ids": {
       "count": 2
@@ -121,17 +100,11 @@
     }
   },
   "convex/x.ts": {
-    "@convex-dev/no-process-env": {
-      "count": 3
-    },
     "@typescript-eslint/no-unused-vars": {
       "count": 1
     }
   },
   "convex/youtube.ts": {
-    "@convex-dev/no-process-env": {
-      "count": 2
-    },
     "@typescript-eslint/no-unused-vars": {
       "count": 2
     }
